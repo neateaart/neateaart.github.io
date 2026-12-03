@@ -126,22 +126,22 @@ async function intentarEntrar() {
     const email = emailInput.value.trim().toLowerCase();
 
     if (!email) {
-        loginMsg.textContent = 'Escribe tu correo.';
+        loginMsg.textContent = 'Please enter your email.';
         loginMsg.style.color = 'red';
         return;
     }
 
     loginBtn.disabled = true;
-    loginBtn.textContent = 'Verificando...';
+    loginBtn.textContent = 'Verifying...';
     loginMsg.textContent = '';
 
     const autorizado = await verificarCorreo(email);
 
     loginBtn.disabled = false;
-    loginBtn.textContent = 'Entrar';
+    loginBtn.textContent = 'Enter';
 
     if (!autorizado) {
-        loginMsg.textContent = 'Ese correo no está autorizado.';
+        loginMsg.textContent = 'That email is not authorized.';
         loginMsg.style.color = 'red';
         return;
     }
