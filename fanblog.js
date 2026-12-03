@@ -280,7 +280,7 @@ async function cargarComentariosDePost(postId) {
         return `
             <div class="comment-item" data-comment-id="${c.id}">
                 <div class="comment-header">
-                    <strong class="comment-name">${escapeHtml(c.nombre)}</strong>
+                    <strong class="comment-name">FanNea</strong>
                     <span class="comment-date">${formatearFecha(c.created_at)}</span>
                     ${esMio ? `<button class="comment-delete-btn" data-comment-id="${c.id}">Delete</button>` : ''}
                 </div>
