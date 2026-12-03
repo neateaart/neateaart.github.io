@@ -8,8 +8,8 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 // URLs de las imágenes del perfil (cámbialas por las tuyas)
-const PROFILE_AVATAR_URL = 'https://TU-URL-AQUI/avatar.jpg';
-const PROFILE_BANNER_URL = 'https://TU-URL-AQUI/banner.jpg';
+const PROFILE_AVATAR_URL = 'https://neateaart.github.io/profile.png';
+const PROFILE_BANNER_URL = 'https://neateaart.github.io/BannerNea.jpg';
 
 const feed = document.getElementById('posts-feed');
 const loginScreen = document.getElementById('login-screen');
