@@ -25,7 +25,7 @@ const bienvenidaNombre = document.getElementById('bienvenida-nombre');
 
 function formatearFecha(iso) {
     const fecha = new Date(iso);
-    return fecha.toLocaleDateString('es-ES', {
+    return fecha.toLocaleDateString('en-US', {
         day: '2-digit',
         month: 'short',
         year: 'numeric'
@@ -43,43 +43,128 @@ function escapeHtml(str) {
 }
 
 // =====================================================
-// 4. CARGAR POSTS
+// 4. CARGAR POSTS + LIKES
 // =====================================================
 
 async function cargarPosts() {
-    const { data, error } = await supabaseClient
+    const emailActual = localStorage.getItem('nea_email') || '';
+
+    // Traer posts
+    const { data: posts, error: errorPosts } = await supabaseClient
         .from('NeaBlog')
         .select('id, titulo, imagen, texto, created_at')
         .order('id', { ascending: true });
 
-    if (error) {
-        console.error('Error cargando posts:', error);
-        feed.innerHTML = '<p class="post-empty">Error al cargar los posts.</p>';
+    if (errorPosts) {
+        console.error('Error loading posts:', errorPosts);
+        feed.innerHTML = '<p class="post-empty">Error loading posts.</p>';
         return;
     }
 
-    if (!data || data.length === 0) {
-        feed.innerHTML = '<p class="post-empty">Aún no hay posts.</p>';
+    if (!posts || posts.length === 0) {
+        feed.innerHTML = '<p class="post-empty">No posts yet.</p>';
         return;
     }
 
-    feed.innerHTML = data.map(post => `
-        <article class="post-card">
-            <img class="post-image" src="${post.imagen}" alt="${escapeHtml(post.titulo)}" loading="lazy">
-            <div class="post-body">
-                <h2 class="post-title">${escapeHtml(post.titulo)}</h2>
-                <p class="post-text">${escapeHtml(post.texto)}</p>
-            </div>
-            <div class="post-meta">
-                <span class="post-id">Post ${post.id}</span>
-                <span class="post-date">${formatearFecha(post.created_at)}</span>
-            </div>
-        </article>
-    `).join('');
+    // Traer todos los likes de una vez
+    const { data: likes, error: errorLikes } = await supabaseClient
+        .from('likes')
+        .select('post_id, email');
+
+    if (errorLikes) {
+        console.error('Error loading likes:', errorLikes);
+    }
+
+    // Agrupar likes por post y marcar los del usuario actual
+    const likesPorPost = {};
+    const misLikes = new Set();
+    (likes || []).forEach(l => {
+        likesPorPost[l.post_id] = (likesPorPost[l.post_id] || 0) + 1;
+        if (l.email === emailActual) {
+            misLikes.add(l.post_id);
+        }
+    });
+
+    // Pintar posts
+    feed.innerHTML = posts.map(post => {
+        const total = likesPorPost[post.id] || 0;
+        const yaDiLike = misLikes.has(post.id);
+        return `
+            <article class="post-card">
+                <img class="post-image" src="${post.imagen}" alt="${escapeHtml(post.titulo)}" loading="lazy">
+                <div class="post-body">
+                    <h2 class="post-title">${escapeHtml(post.titulo)}</h2>
+                    <p class="post-text">${escapeHtml(post.texto)}</p>
+                </div>
+                <div class="post-meta">
+                    <span class="post-id">Post ${post.id}</span>
+                    <span class="post-date">${formatearFecha(post.created_at)}</span>
+                </div>
+                <button class="like-btn ${yaDiLike ? 'liked' : ''}" data-post-id="${post.id}">
+                    <svg class="like-svg" viewBox="0 0 24 24" width="20" height="20">
+                        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                    </svg>
+                    <span class="like-count">${total}</span>
+                </button>
+            </article>
+        `;
+    }).join('');
+
+    // Asignar eventos a los botones de like
+    document.querySelectorAll('.like-btn').forEach(btn => {
+        btn.addEventListener('click', () => toggleLike(btn));
+    });
 }
 
 // =====================================================
-// 4b. CARGAR PERFIL (imágenes + contadores)
+// 4b. TOGGLE LIKE (dar / quitar)
+// =====================================================
+
+async function toggleLike(btn) {
+    const postId = btn.dataset.postId;
+    const email = localStorage.getItem('nea_email');
+    const yaDiLike = btn.classList.contains('liked');
+
+    btn.disabled = true;
+
+    if (yaDiLike) {
+        // Quitar like
+        const { error } = await supabaseClient
+            .from('likes')
+            .delete()
+            .eq('post_id', postId)
+            .eq('email', email);
+
+        if (error) {
+            console.error('Error removing like:', error);
+            btn.disabled = false;
+            return;
+        }
+
+        btn.classList.remove('liked');
+        btn.querySelector('.like-count').textContent = Number(btn.querySelector('.like-count').textContent) - 1;
+    } else {
+        // Dar like
+        const { error } = await supabaseClient
+            .from('likes')
+            .insert({ post_id: postId, email: email });
+
+        // 23505 = unique violation (ya existía el like, lo tratamos como éxito)
+        if (error && error.code !== '23505') {
+            console.error('Error adding like:', error);
+            btn.disabled = false;
+            return;
+        }
+
+        btn.classList.add('liked');
+        btn.querySelector('.like-count').textContent = Number(btn.querySelector('.like-count').textContent) + 1;
+    }
+
+    btn.disabled = false;
+}
+
+// =====================================================
+// 4c. CARGAR PERFIL (imágenes + contadores)
 // =====================================================
 
 async function cargarPerfil() {
@@ -112,10 +197,10 @@ async function verificarCorreo(email) {
         .maybeSingle();
 
     if (error) {
-        console.error('Error verificando correo:', error);
+        console.error('Error verifying email:', error);
         return null;
     }
-    return data; // null si no existe, {email, nombre} si existe
+    return data;
 }
 
 // =====================================================
@@ -161,7 +246,6 @@ function mostrarBlog() {
     loginScreen.style.display = 'none';
     blogWrapper.style.display = 'flex';
 
-    // Pintar nombre en el recuadro de bienvenida
     const nombreGuardado = localStorage.getItem('nea_nombre');
     if (nombreGuardado) {
         bienvenidaNombre.textContent = nombreGuardado;
@@ -177,12 +261,10 @@ function mostrarBlog() {
 
 loginBtn.addEventListener('click', intentarEntrar);
 
-// Permitir Enter en el input
 emailInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') intentarEntrar();
 });
 
-// Si ya validó antes (localStorage), entra directo
 const emailGuardado = localStorage.getItem('nea_email');
 if (emailGuardado) {
     mostrarBlog();
